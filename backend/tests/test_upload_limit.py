@@ -7,6 +7,7 @@ it must delete the partial file rather than leave a truncated one behind.
 import pytest
 
 from app.services.failures import Failure
+from app.services.smb import copy_limited
 
 
 class FakeHandle:
@@ -27,16 +28,14 @@ class FakeHandle:
 
 
 def stream_with_limit(chunks, max_bytes, handle):
-    """The exact guard from smb.write_file, isolated from the SMB plumbing."""
-    written = 0
-    for chunk in chunks:
-        written += len(chunk)
-        if max_bytes is not None and written > max_bytes:
-            raise Failure("too_large", "nas",
-                          underlying=f"upload exceeded MAX_UPLOAD_BYTES "
-                                     f"({max_bytes} bytes)")
-        handle.write(chunk)
-    return written
+    """The real guard, fed the given chunks as if they came off the network."""
+    pending = list(chunks)
+
+    class Stream:
+        def read(self, _size):
+            return pending.pop(0) if pending else b""
+
+    return copy_limited(Stream(), handle, max_bytes, "nas")
 
 
 def test_upload_within_the_limit_is_written():

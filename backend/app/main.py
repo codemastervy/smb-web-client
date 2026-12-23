@@ -11,7 +11,8 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,8 +36,11 @@ app = FastAPI(
     description="Self-hosted SMB client. Connects out to SMB shares; does not "
                 "host or manage any.",
     version="1.0.0",
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    # Both are served below, behind the login. FastAPI's own routes would hand
+    # the full API description to anyone on the network.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 app.include_router(misc.auth_router)
@@ -150,6 +154,19 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+@app.get("/api/openapi.json", include_in_schema=False,
+         dependencies=[Depends(auth.require_auth)])
+async def openapi() -> dict:
+    return app.openapi()
+
+
+@app.get("/api/docs", include_in_schema=False,
+         dependencies=[Depends(auth.require_auth)])
+async def docs():
+    return get_swagger_ui_html(openapi_url="/api/openapi.json",
+                               title=app.title)
+
+
 @app.get("/api/health")
 async def health() -> dict:
     return {
@@ -168,6 +185,10 @@ if (FRONTEND_DIR / "index.html").exists():
 
     @app.get("/{full_path:path}")
     async def spa(full_path: str):
+        # An unknown API route is a 404, not a page of HTML that a client then
+        # fails to parse as JSON.
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="no such API route")
         candidate = (FRONTEND_DIR / full_path).resolve()
         if (full_path and candidate.is_file()
                 and candidate.is_relative_to(FRONTEND_DIR.resolve())):

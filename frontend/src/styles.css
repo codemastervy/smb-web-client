@@ -242,6 +242,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .content { flex: 1; overflow-y: auto; padding: 16px; min-height: 0; }
 
+.content.dropping {
+  outline: 2px dashed var(--accent); outline-offset: -8px;
+  border-radius: var(--radius-sm);
+}
+
+.properties { margin: 0; font-size: 13.5px; }
+.properties div { display: flex; gap: 12px; padding: 5px 0; }
+.properties dt { width: 84px; flex: none; color: var(--text-faint); }
+.properties dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
 /* ---------------------------------------------------------------- controls */
 
 .btn {

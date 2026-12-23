@@ -1,7 +1,7 @@
 import { Icon } from './components/Icon'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  api, ApiError, FailureInfo, Preferences, Server, Transfer,
+  api, ApiError, Clipboard, FailureInfo, Preferences, Server, Transfer,
 } from './lib/api'
 import { ToastHost, useToast } from './components/Toast'
 import { ContextMenu, MenuItem, useLongPress } from './components/ContextMenu'
@@ -64,6 +64,8 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
   const [serverMenu, setServerMenu] = useState<{ x: number; y: number; server: Server } | null>(null)
 
   const [theme, setTheme] = useState(() => localStorage.getItem('smbweb-theme') ?? 'dark')
+  // Kept here, not in the browser, so items can be pasted on another server.
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const toast = useToast()
 
   useEffect(() => {
@@ -137,6 +139,7 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
     try {
       await api.deleteServer(server.id)
       if (activeId === server.id) setActiveId(null)
+      if (clipboard?.serverId === server.id) setClipboard(null)
       toast(`Removed ${server.name}`, 'ok')
       await refreshServers()
     } catch { toast('Could not remove that server', 'error') }
@@ -223,7 +226,8 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
                       onDeleteServer={(s) => setConfirmRemove(s)}
                       onClose={() => setShowSettings(false)} />
           ) : active && active.status?.state === 'connected' ? (
-            <Browser server={active} prefs={prefs}
+            <Browser key={active.id} server={active} prefs={prefs}
+                     clipboard={clipboard} onClipboard={setClipboard}
                      onFailure={(info, serverId) => setFailure({ info, serverId })}
                      onMenu={() => setMenuOpen(true)}
                      onOpenTransfers={() => setShowTransfers(true)}
@@ -301,6 +305,10 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
 
       {showTransfers && (
         <TransfersPanel transfers={transfers}
+                        onCancel={async (id) => {
+                          await api.cancelTransfer(id).catch(() => {})
+                          refreshTransfers()
+                        }}
                         onClose={() => setShowTransfers(false)}
                         onClear={async () => {
                           await api.clearTransfers().catch(() => {})
