@@ -5,11 +5,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import auth, guard, main
+from app.services import store
 
 
 @pytest.fixture()
-def api(monkeypatch):
+def api(tmp_path, monkeypatch):
     """Signed in, with a password set."""
+    for item in (store.servers_store, store.prefs_store, store.settings_store):
+        monkeypatch.setattr(item, "path", tmp_path / item.path.name)
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path)
     monkeypatch.setattr(auth, "AUTH_ENABLED", True)
     monkeypatch.setattr(auth, "ADMIN_PASSWORD", "correct horse")
     monkeypatch.setattr(main, "AUTH_ENABLED", True)
