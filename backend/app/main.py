@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth, crypto
 from .config import (ADMIN_PASSWORD, AUTH_ENABLED, DATA_DIR, LOG_LEVEL,
                      SMB_IDLE_SECONDS)
+from .guard import Guard
 from .routes import files, misc, servers_routes
 from .services import smb
 
@@ -102,6 +103,11 @@ async def _reaper() -> None:
             await asyncio.to_thread(smb.reap_idle)
         except Exception as exc:  # noqa: BLE001 - the reaper must never die
             log.debug("idle reaper: %s", exc)
+
+
+# Added first, so it runs inside the two below: a missing password still answers
+# 503, and what the guard refuses still carries the security headers.
+app.add_middleware(Guard)
 
 
 @app.middleware("http")
