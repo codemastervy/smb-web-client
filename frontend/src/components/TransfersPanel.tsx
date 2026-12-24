@@ -6,8 +6,9 @@ const GLYPH: Record<string, string> = {
   upload: 'upload', download: 'download', copy: 'copy', move: 'move', delete: 'trash',
 }
 
-export function TransfersPanel({ transfers, onClose, onClear }: {
+export function TransfersPanel({ transfers, onClose, onClear, onCancel }: {
   transfers: Transfer[]; onClose: () => void; onClear: () => void
+  onCancel: (id: string) => void
 }) {
   const active = transfers.filter((t) => t.state === 'active')
 
@@ -38,6 +39,10 @@ export function TransfersPanel({ transfers, onClose, onClear }: {
                   : t.state === 'completed' ? '✓'
                     : t.state === 'failed' ? '✕' : t.state}
               </span>
+              {t.state === 'active' && (
+                <button className="btn sm ghost" onClick={() => onCancel(t.id)}
+                        aria-label={`Cancel ${t.fileName}`}>Cancel</button>
+              )}
             </div>
 
             {t.state === 'active' && (

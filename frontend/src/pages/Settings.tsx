@@ -24,9 +24,27 @@ export function Settings({ servers, prefs, onPrefs, onEditServer, onAddServer,
 
   function update<K extends keyof Preferences>(key: K, value: Preferences[K]) {
     const next = { ...draft, [key]: value }
+    // Changing a checkbox must not fail because a link is half typed.
+    if (!/^(https?:\/\/|$)/i.test(next.recoveryLinkUrl.trim())) {
+      next.recoveryLinkUrl = prefs.recoveryLinkUrl
+    }
     setDraft(next)
     api.savePreferences(next).then(onPrefs)
       .catch(() => toast('Could not save settings', 'error'))
+  }
+
+  // Text is saved when the field is left. Saving on every key press sent
+  // half-typed links to the server, which refuses them with an error.
+  function edit(key: 'recoveryLinkName' | 'recoveryLinkUrl', value: string) {
+    setDraft((d) => ({ ...d, [key]: value }))
+  }
+  const url = draft.recoveryLinkUrl.trim()
+  const urlOk = !url || /^https?:\/\//i.test(url)
+  function commit() {
+    if (!urlOk) return
+    if (draft.recoveryLinkName !== prefs.recoveryLinkName || url !== prefs.recoveryLinkUrl) {
+      update('recoveryLinkUrl', url)
+    }
   }
 
   return (
@@ -107,18 +125,25 @@ export function Settings({ servers, prefs, onPrefs, onEditServer, onAddServer,
           <label htmlFor="rl-name">Button label</label>
           <input id="rl-name" className="input" value={draft.recoveryLinkName}
                  placeholder="Tailscale"
-                 onChange={(e) => update('recoveryLinkName', e.target.value)} />
+                 onBlur={commit}
+                 onChange={(e) => edit('recoveryLinkName', e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="rl-url">URL</label>
           <input id="rl-url" className="input" value={draft.recoveryLinkUrl}
                  placeholder="https://login.tailscale.com/admin/machines"
                  autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                 onChange={(e) => update('recoveryLinkUrl', e.target.value)} />
+                 aria-invalid={!urlOk} onBlur={commit}
+                 onChange={(e) => edit('recoveryLinkUrl', e.target.value)} />
+          {!urlOk && (
+            <div className="hint" role="alert" style={{ color: 'var(--danger)' }}>
+              The link must start with http:// or https://
+            </div>
+          )}
         </div>
-        {draft.recoveryLinkUrl && (
+        {url && urlOk && (
           <button className="btn sm"
-                  onClick={() => window.open(draft.recoveryLinkUrl, '_blank', 'noopener,noreferrer')}>
+                  onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}>
             Test link
           </button>
         )}

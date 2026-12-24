@@ -218,6 +218,7 @@ class Failure(Exception):
             "too_large": 413,
             "host_unreachable": 502,
             "connection_refused": 502,
+            "cancelled": 409,
         }.get(self.kind, 502)
 
     def to_dict(self) -> dict[str, Any]:

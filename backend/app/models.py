@@ -120,14 +120,17 @@ class RenameRequest(BaseModel):
 
 class TransferRequest(BaseModel):
     server_id: str = Field(alias="serverId")
-    sources: list[str]
+    sources: list[str] = Field(min_length=1, max_length=5000)
     destination: str
+    # Another saved server to copy or move to. Left out: the same one.
+    destination_server_id: Optional[str] = Field(
+        default=None, alias="destinationServerId")
     model_config = {"populate_by_name": True}
 
 
 class DeleteRequest(BaseModel):
     server_id: str = Field(alias="serverId")
-    paths: list[str]
+    paths: list[str] = Field(min_length=1, max_length=5000)
     model_config = {"populate_by_name": True}
 
 

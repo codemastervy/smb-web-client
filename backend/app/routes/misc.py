@@ -45,7 +45,10 @@ async def login(req: LoginRequest, request: Request,
 
 
 @auth_router.post("/logout")
-async def logout(response: Response) -> dict:
+async def logout(request: Request, response: Response) -> dict:
+    # Deleting the cookie only makes this browser forget it. A copied cookie
+    # must stop working too.
+    auth.revoke_session(request.cookies.get(auth.COOKIE_NAME))
     auth.clear_session(response)
     return {"authenticated": False}
 
@@ -53,6 +56,14 @@ async def logout(response: Response) -> dict:
 @transfers_router.get("")
 async def list_transfers() -> dict:
     return {"transfers": transfers.listing()}
+
+
+@transfers_router.post("/{transfer_id}/cancel")
+async def cancel_transfer(transfer_id: str) -> dict:
+    if not transfers.cancel(transfer_id):
+        raise HTTPException(status_code=404,
+                            detail="that transfer is not running")
+    return {"cancelling": transfer_id}
 
 
 @transfers_router.post("/clear")

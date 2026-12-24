@@ -91,12 +91,21 @@ host. A **Test** button in the form verifies the details before you save them.
 **Browsing.** Navigate, breadcrumbs, search (current folder or recursive),
 sort by name/date/size/type, list or grid view.
 
-**Operations.** Upload (with progress), download, rename, move, copy, delete,
+**Operations.** Upload files or whole folders (button or drag and drop, with
+progress and cancel), download, download folders or a selection as one .zip, rename, move, copy, delete,
 new folder, and multi-select batch actions. Right-click on a pointer device,
 long-press on a phone. Name collisions de-duplicate (`report.pdf` →
 `report 2.pdf`) rather than overwriting.
 
-**Preview.** Images, video, audio, PDF and text render in the browser.
+Copy or cut on one server and paste on another: the files go straight from one
+file server to the other through this app. **Properties** adds up what a folder
+holds, and the free space on the share is shown at the top.
+
+**Preview.** Images, video, audio, PDF and text render in the browser. Seeking
+in video and audio works, and ← → step through the previewable files.
+
+**Keyboard.** `Ctrl`/`Cmd` + `A`, `C`, `X`, `V`; `Shift`-click for a range;
+`Delete`; `F2` to rename; `Enter` to open; `Backspace` to go up a folder.
 
 **Transfers.** A panel showing active and recent transfers with progress.
 
@@ -117,6 +126,8 @@ every guest phone, smart TV and IoT device on the same subnet. So:
 A single admin password, set by environment variable, exchanged for a signed,
 `HttpOnly`, `SameSite=Lax` session cookie. Failed logins are rate-limited (8 per
 5 minutes per source address), and the password is compared in constant time.
+Signing out revokes that session, so a copied cookie stops working, and
+changing `ADMIN_PASSWORD` signs every browser out.
 
 **With `ADMIN_PASSWORD` unset, every API route returns 503.** It fails closed —
 an unauthenticated SMB client on a home network is a real risk, not a
@@ -147,8 +158,10 @@ can no longer be read and that *the server has not rejected anything* — then
 asks you to re-enter it.
 
 This is the correct behaviour: silently keeping them readable would mean the
-old password still unlocked them. If you would rather not have this coupling,
-set `SESSION_SECRET` explicitly and keep it stable across password changes.
+old password still unlocked them.
+
+A saved password is only ever sent to the address it was saved for. Change the
+host or port of a connection and you have to enter the password again.
 
 ### 3. The container is unprivileged
 
@@ -259,7 +272,7 @@ page all behave as the native app does.
 | `DATA_DIR` | `/data` | Persistent state |
 | `LOG_LEVEL` | `INFO` | Python log level |
 
-API docs are served at `/api/docs`.
+API docs are served at `/api/docs`, once you are signed in.
 
 ### Storage
 
@@ -316,9 +329,9 @@ unsupported, an `@supports` fallback raises panel opacity so text stays legible.
 The SPA is built to static files and served by the same FastAPI process, so
 deployment is one container with no reverse proxy required.
 
-**Sessions.** `smbprotocol` pools connections per server and supports multiple
-sessions on one connection, so two profiles with different credentials on the
-same host work simultaneously (verified). An idle reaper closes unused sessions.
+**Sessions.** Every saved profile has a connection of its own, so two profiles
+with different credentials on the same host work at the same time and never use
+each other's login. Dropped connections are reopened on the next request. An idle reaper closes unused sessions.
 
 ---
 
@@ -338,11 +351,19 @@ npm run dev        # http://localhost:5174, proxies /api to the above
 Tests:
 
 ```bash
-docker run --rm -u 0 \
-  -v "$PWD/backend/tests:/app/tests:ro" \
-  -v "$PWD/backend/pytest.ini:/app/pytest.ini:ro" \
-  -w /app smb-web-client:latest \
-  sh -c "pip install -q pytest && python -m pytest tests -q"
+pip install pytest httpx
+(cd backend && python -m pytest tests -q)
+(cd frontend && npm test)
+```
+
+The tests in `test_live_samba.py` drive the whole API against a real Samba
+server and are skipped unless one is running. On a throwaway Linux machine or
+container with Samba installed (it adds two system users):
+
+```bash
+sudo scripts/test-samba.sh start
+(cd backend && SMB_TEST_PORT=4455 python -m pytest tests -q)
+sudo scripts/test-samba.sh stop
 ```
 
 ---

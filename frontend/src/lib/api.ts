@@ -99,13 +99,31 @@ export interface Entry {
   created: number | null
   hidden: boolean
   readOnly: boolean
+  isLink: boolean
 }
+
+export interface Properties {
+  path: string
+  name: string
+  isDir: boolean
+  size: number
+  files: number
+  folders: number
+  /** Ran out of time, or could not open every subfolder. */
+  partial: boolean
+  modified: number
+  created: number
+}
+
+/** Items waiting to be pasted, and which server they are on. */
+export interface Clipboard { mode: 'copy' | 'cut'; serverId: string; paths: string[] }
 
 export interface Listing {
   serverId: string
   path: string
   entries: Entry[]
   truncated?: boolean
+  skippedFolders?: number
   query?: string
 }
 
@@ -163,20 +181,50 @@ export const api = {
     post<Entry>('/api/files/mkdir', { serverId, parent, name }),
   rename: (serverId: string, path: string, newName: string) =>
     post<Entry>('/api/files/rename', { serverId, path, newName }),
-  copy: (serverId: string, sources: string[], destination: string) =>
-    post<{ copied: unknown[]; failed: Array<{ source: string; error: string }> }>('/api/files/copy', { serverId, sources, destination }),
-  move: (serverId: string, sources: string[], destination: string) =>
-    post<{ moved: unknown[]; failed: Array<{ source: string; error: string }> }>('/api/files/move', { serverId, sources, destination }),
+  copy: (serverId: string, sources: string[], destination: string, destinationServerId?: string) =>
+    post<{ copied: unknown[]; failed: Array<{ source: string; error: string }> }>('/api/files/copy', { serverId, sources, destination, destinationServerId }),
+  move: (serverId: string, sources: string[], destination: string, destinationServerId?: string) =>
+    post<{ moved: unknown[]; failed: Array<{ source: string; error: string }> }>('/api/files/move', { serverId, sources, destination, destinationServerId }),
   remove: (serverId: string, paths: string[]) =>
     post<{ deleted: string[]; failed: Array<{ path: string; error: string }> }>('/api/files/delete', { serverId, paths }),
   downloadUrl: (serverId: string, path: string, inline = false) =>
     `/api/files/download?serverId=${encodeURIComponent(serverId)}&path=${encodeURIComponent(path)}&inline=${inline}`,
 
+  properties: (serverId: string, path: string) =>
+    get<Properties>(`/api/files/properties?serverId=${encodeURIComponent(serverId)}&path=${encodeURIComponent(path)}`),
+  usage: (serverId: string) =>
+    get<{ total: number; free: number }>(`/api/servers/${encodeURIComponent(serverId)}/usage`),
+
   transfers: () => get<{ transfers: Transfer[] }>('/api/transfers'),
+  cancelTransfer: (id: string) => post(`/api/transfers/${encodeURIComponent(id)}/cancel`),
   clearTransfers: () => post<{ cleared: number }>('/api/transfers/clear'),
 
   preferences: () => get<Preferences>('/api/preferences'),
   savePreferences: (p: Preferences) => put<Preferences>('/api/preferences', p),
+}
+
+/**
+ * Download folders or several items as one .zip.
+ *
+ * A form post rather than fetch(): the browser then streams it to disk like
+ * any download, instead of holding the whole archive in memory.
+ */
+export function downloadZip(serverId: string, paths: string[]) {
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = '/api/files/zip'
+  // An error reply would otherwise replace the app with a page of JSON.
+  form.target = '_blank'
+  const add = (name: string, value: string) => {
+    const input = document.createElement('input')
+    input.type = 'hidden'; input.name = name; input.value = value
+    form.append(input)
+  }
+  add('serverId', serverId)
+  paths.forEach((p) => add('paths', p))
+  document.body.append(form)
+  form.submit()
+  form.remove()
 }
 
 /** Upload with real progress, which fetch() cannot report. */
@@ -184,11 +232,13 @@ export function uploadFile(
   serverId: string, path: string, file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
+  relative = '',
 ): Promise<{ name: string; path: string; size: number }> {
   return new Promise((resolve, reject) => {
     const form = new FormData()
     form.append('serverId', serverId)
     form.append('path', path)
+    if (relative) form.append('relative', relative)
     form.append('file', file)
 
     const xhr = new XMLHttpRequest()

@@ -12,6 +12,8 @@ import time
 import uuid
 from typing import Any, Literal, Optional
 
+from .failures import Failure
+
 Direction = Literal["upload", "download", "copy", "move", "delete"]
 State = Literal["waiting", "active", "completed", "cancelled", "failed"]
 
@@ -19,6 +21,7 @@ _MAX_HISTORY = 60
 
 _lock = threading.RLock()
 _transfers: list[dict[str, Any]] = []
+_cancelled: set[str] = set()
 
 
 def start(file_name: str, direction: Direction, destination: str,
@@ -50,7 +53,11 @@ def start(file_name: str, direction: Direction, destination: str,
 
 def progress(transfer_id: str, transferred: int,
              total: Optional[int] = None) -> None:
+    """Record progress. Raises when the transfer was cancelled, which is what
+    actually stops the copy loop that reports here."""
     with _lock:
+        if transfer_id in _cancelled:
+            raise Failure("cancelled", "")
         for entry in _transfers:
             if entry["id"] == transfer_id:
                 entry["transferredBytes"] = transferred
@@ -62,6 +69,7 @@ def progress(transfer_id: str, transferred: int,
 def finish(transfer_id: str, state: State = "completed",
            error: Optional[str] = None) -> None:
     with _lock:
+        _cancelled.discard(transfer_id)
         for entry in _transfers:
             if entry["id"] == transfer_id:
                 entry["state"] = state
@@ -72,9 +80,26 @@ def finish(transfer_id: str, state: State = "completed",
                 return
 
 
+def cancel(transfer_id: str) -> bool:
+    """Ask a running transfer to stop at its next chunk."""
+    with _lock:
+        for entry in _transfers:
+            if entry["id"] == transfer_id and entry["state"] == "active":
+                _cancelled.add(transfer_id)
+                return True
+    return False
+
+
+def fail(transfer_id: str, failure: Failure) -> None:
+    if failure.kind == "cancelled":
+        finish(transfer_id, "cancelled")
+    else:
+        finish(transfer_id, "failed", failure.message)
+
+
 def listing() -> list[dict[str, Any]]:
     with _lock:
-        return sorted(_transfers, key=lambda t: t["startedAt"], reverse=True)
+        return sorted((dict(t) for t in _transfers), key=lambda t: t["startedAt"], reverse=True)
 
 
 def clear_finished() -> int:

@@ -88,6 +88,10 @@ def create(payload: dict[str, Any]) -> dict[str, Any]:
     return _public(profile)
 
 
+class PasswordNeeded(ValueError):
+    """The address changed, so the saved password may not go along with it."""
+
+
 def update(server_id: str, payload: dict[str, Any]) -> Optional[dict[str, Any]]:
     field_map = {
         "name": "name", "host": "host", "port": "port",
@@ -99,6 +103,22 @@ def update(server_id: str, payload: dict[str, Any]) -> Optional[dict[str, Any]]:
         for profile in data.get("servers", []):
             if profile["id"] != server_id:
                 continue
+            moved = any(
+                payload.get(key) is not None
+                and str(payload[key]).strip().lower()
+                != str(profile.get(key, DEFAULT_PORT if key == "port" else "")
+                       ).lower()
+                for key in ("host", "port"))
+            # Otherwise pointing a profile at another machine would hand it
+            # the saved password on the next connect, without anyone having
+            # typed it.
+            if (moved and profile.get("password_enc")
+                    and not payload.get("password")
+                    and payload.get("save_credentials") is not False):
+                raise PasswordNeeded(
+                    "The address changed, so please enter the password again. "
+                    "A saved password is only ever sent to the address it was "
+                    "saved for.")
             for incoming, stored in field_map.items():
                 value = payload.get(incoming)
                 if value is None:

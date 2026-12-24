@@ -35,7 +35,10 @@ async def create_server(req: ServerCreate) -> dict:
 
 @router.patch("/{server_id}")
 async def update_server(server_id: str, req: ServerUpdate) -> dict:
-    updated = servers.update(server_id, req.model_dump(exclude_none=True))
+    try:
+        updated = servers.update(server_id, req.model_dump(exclude_none=True))
+    except servers.PasswordNeeded as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     if not updated:
         raise HTTPException(status_code=404, detail="no such server")
     # Details changed, so any live session is stale.
@@ -58,6 +61,14 @@ async def connect(server_id: str, req: ConnectRequest) -> dict:
     except Failure as failure:
         raise _fail(failure)
     return {"serverId": server_id, "status": smb.status(server_id)}
+
+
+@router.get("/{server_id}/usage")
+async def usage(server_id: str) -> dict:
+    try:
+        return await asyncio.to_thread(smb.usage, server_id)
+    except Failure as failure:
+        raise _fail(failure)
 
 
 @router.post("/{server_id}/disconnect")
