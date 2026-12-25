@@ -53,11 +53,11 @@ def _salt() -> bytes:
 
     salt = secrets.token_bytes(32)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    SALT_PATH.write_bytes(salt)
-    try:
-        os.chmod(SALT_PATH, 0o600)
-    except OSError:
-        pass
+    # Readable by the service user only, from the start.
+    SALT_PATH.unlink(missing_ok=True)
+    with os.fdopen(os.open(SALT_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                           0o600), "wb") as fh:
+        fh.write(salt)
     log.info("generated a new credential salt")
     return salt
 
